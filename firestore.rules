@@ -1,0 +1,64 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Ограничения формы данных. Это НЕ замена входу через Firebase Auth:
+    // правила не знают, кто именно пишет, поэтому защита от подмены чужих данных
+    // появится только после перехода на Firebase Auth (см. README).
+    function str(v, n) { return v is string && v.size() <= n; }
+
+    // Сообщения чатов: нельзя удалять, нельзя создавать без автора и текста
+    match /chats/{chatId}/m/{msgId} {
+      allow read: if true;
+      allow create: if str(request.resource.data.user, 40)
+                    && request.resource.data.text is string
+                    && request.resource.data.text.size() < 1000000;
+      allow update: if true;
+      allow delete: if false;
+    }
+    // «Печатает…» и «прочитано»
+    match /chats/{chatId}/{sub}/{docId} {
+      allow read, write: if sub in ['t', 'r'];
+    }
+
+    // Аккаунты: документ можно получить по нику, но нельзя перечислить все (хеши не утекают пачкой)
+    match /users/{u} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if str(u, 40);
+      allow delete: if true;
+    }
+
+    match /profiles/{u} {
+      allow read: if true;
+      allow create, update: if str(request.resource.data.login, 40);
+      allow delete: if true;
+    }
+
+    // Рекорды игр: только числа в разумных пределах
+    match /records/{r} {
+      allow read: if true;
+      allow create, update: if str(request.resource.data.login, 40)
+                            && request.resource.data.score is number
+                            && request.resource.data.score >= 0
+                            && request.resource.data.score <= 100000;
+      allow delete: if true;
+    }
+
+    match /schedules/{s} {
+      allow read, write: if true;
+    }
+
+    // Время звонков
+    match /settings/{s} {
+      allow read: if true;
+      allow write: if request.resource.data.keys().hasOnly(['b', 'by', 'ts'])
+                   && request.resource.data.b is list
+                   && request.resource.data.b.size() <= 12;
+    }
+
+    match /inbox/{d} {
+      allow read, write: if true;
+    }
+  }
+}
